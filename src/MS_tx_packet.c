@@ -155,4 +155,139 @@ void txTestPacket(void)
 }
 #endif // TX_TEST_PACKET_ENABLE
 
+// ---- IR queries: the reply goes into the stream as a packet, in the next idle time ----
+
+volatile uint32_t txQueriesAnswered = 0;
+
+typedef struct {
+	uint8_t  bytes[TX_PACKET_MAX_DATA_BYTES];
+	uint16_t length;
+} txReply;
+
+static void put8(txReply *r, uint32_t v)
+{
+	if (r->length < TX_PACKET_MAX_DATA_BYTES) r->bytes[r->length++] = (uint8_t)v;
+}
+static void put16(txReply *r, uint32_t v) { put8(r, v); put8(r, v >> 8); }
+static void put32(txReply *r, uint32_t v) { put16(r, v); put16(r, v >> 16); }
+static void putText(txReply *r, const char *text)
+{
+	while (*text) put8(r, (uint8_t)*text++);
+}
+static void putDecimal(txReply *r, uint32_t v)
+{
+	char digits[10];
+	int n = 0;
+	do { digits[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 10);
+	while (n) put8(r, (uint8_t)digits[--n]);
+}
+static void putHex(txReply *r, uint32_t v, int nibbles)
+{
+	while (nibbles--) put8(r, (uint8_t)"0123456789abcdef"[(v >> (4 * nibbles)) & 0xF]);
+}
+
+/**
+@brief Answer an IR query with one packet: DEVICE_INFO (version record and text), STATUS
+(counters, voltages, temperatures) or CONFIG (image and ring settings), fields as written below.
+*/
+void txQueryRespond(uint16_t value)
+{
+	static txReply r; // replies come from the IR interrupt only, one at a time
+	static uint16_t lastValue = 0xFFFF;
+	static uint32_t lastMS = 0;
+	uint8_t kind = value & 0x0F;
+	uint8_t tag  = (value >> 4) & 0xFF;
+	uint16_t messageId;
+
+	// v1 hosts send each command twice in a burst: answer once
+	uint32_t now = getCurrentTimeMS();
+	if (value == lastValue && now - lastMS < TX_QUERY_REPEAT_MS) {
+		return;
+	}
+	lastValue = value;
+	lastMS = now;
+
+	r.length = 0;
+	put8(&r, tag);
+	put8(&r, kind);
+
+	switch (kind) {
+		case TX_QUERY_DEVICE_INFO:
+		messageId = TX_MESSAGE_ID_DEVICE_INFO;
+		#ifdef VERSION_SIDEBAND_ENABLE
+		for (uint32_t i = 0; i < VERSION_RECORD_LENGTH; i++) put8(&r, versionRecordByte(i));
+		#else
+		for (uint32_t i = 0; i < 32; i++) put8(&r, 0);
+		#endif
+		putText(&r, "Miniscope-SAMD-Framework fw ");
+		putDecimal(&r, FW_VERSION_MAJOR); put8(&r, '.');
+		putDecimal(&r, FW_VERSION_MINOR); put8(&r, '.');
+		putDecimal(&r, FW_VERSION_PATCH);
+		putText(&r, " git ");
+		putHex(&r, FW_GIT_HASH, 8);
+		if (FW_GIT_DIRTY) putText(&r, "-dirty");
+		putText(&r, " dev ");
+		putDecimal(&r, DEVICE_ID);
+		break;
+
+		case TX_QUERY_STATUS:
+		messageId = TX_MESSAGE_ID_STATUS;
+		put32(&r, getCurrentTimeMS());
+		put32(&r, getCurrentTimeMS() - startTimeMS);
+		put32(&r, frameNum);
+		put32(&r, bufferCount);
+		put32(&r, writeBufferCount);
+		put32(&r, droppedBufferCount + sdoOverrunCount);
+		put32(&r, txPacketsQueued);
+		put32(&r, txPacketsSent);
+		put32(&r, txPacketsDropped);
+		put32(&r, ((sdoMaxBacklog & 0xFF) << 24) | ((sdoSkippedResume & 0xFF) << 16)
+		          | ((sdoPhaseErr & 0xFF) << 8) | (sdoSlipCount & 0xFF));
+		put32(&r, txQueriesAnswered);
+		put16(&r, battVolt);
+		put16(&r, wptVolt);
+		put32(&r, (uint32_t)mcuTempCentiC);
+		#ifdef PYTHON480_SENSOR_ENABLE
+		put8(&r, sensorTempRaw);
+		put32(&r, blackRefLine[0]);
+		#else
+		put8(&r, 0);
+		put32(&r, 0);
+		#endif
+		break;
+
+		case TX_QUERY_CONFIG:
+		messageId = TX_MESSAGE_ID_CONFIG;
+		put16(&r, image_width);
+		put16(&r, image_height);
+		put16(&r, roi_x_shift);
+		put16(&r, roi_y_shift);
+		put8(&r, subsampleEnable);
+		put8(&r, FRAME_RATE);
+		put8(&r, NUM_BUFFERS);
+		put8(&r, BUFFER_BLOCK_LENGTH);
+		put8(&r, BUFFER_HEADER_LENGTH);
+		put8(&r, BUFFER_HEADER_LAYOUT_VERSION);
+		put8(&r, DEVICE_ID);
+		#ifdef PRESET_HEADER_ENABLE
+		put16(&r, EXCITATION_LED_VALUE); // what startRecording() sets with preset headers
+		put16(&r, 1);
+		#else
+		put16(&r, getPropFromHeader(HEADER_LED_POS));
+		put16(&r, getPropFromHeader(HEADER_GAIN_POS));
+		#endif
+		put16(&r, ledSetByIR);
+		put16(&r, gainSetByIR);
+		break;
+
+		default:
+		messageId = TX_MESSAGE_ID_QUERY_UNKNOWN;
+		break;
+	}
+
+	if (txPacketQueue(messageId, r.bytes, r.length)) {
+		txQueriesAnswered++;
+	}
+}
+
 #endif // DMA_TO_SPI_ENABLE || DMA_TO_USART_ENABLE

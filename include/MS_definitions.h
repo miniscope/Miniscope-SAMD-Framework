@@ -339,6 +339,8 @@ extern volatile uint16_t chip_id; // Reads the chip id from Python480 to make su
 extern volatile uint32_t ewlvalue;
 extern volatile uint32_t batteryvalue;
 extern volatile uint32_t ledvalue;
+extern volatile uint16_t ledSetByIR;  // last LED value set over IR, 0xFFFF: none since boot
+extern volatile uint16_t gainSetByIR; // last gain set over IR, 0xFFFF: none since boot
 extern volatile uint32_t frameratevalue;
 extern volatile uint32_t delayvalue;
 extern volatile uint32_t reclengthvalue;

@@ -154,8 +154,14 @@ void irReceive_cb(void)
 //#define CMD_TARGET_ROI_WIDTH			4
 //#define CMD_TARGET_EWL				5
 #define CMD_TARGET_DEVICE				50
+#define CMD_TARGET_QUERY				10	// reply with a packet in the stream (MS_tx_packet.c): value bits 3:0 kind, 11:4 tag
 
 #define CMD_UNDEFINED					0b11111111
+
+void update_recording(uint8_t updateTarget, uint16_t updateValue);
+
+volatile uint16_t ledSetByIR  = 0xFFFF; // last values set over IR, for the CONFIG reply; 0xFFFF: none since boot
+volatile uint16_t gainSetByIR = 0xFFFF;
 
 uint8_t updateDevice	= CMD_UNDEFINED;
 uint8_t updateTarget	= CMD_UNDEFINED;
@@ -226,9 +232,11 @@ void update_recording(uint8_t updateTarget, uint16_t updateValue)
 	switch (updateTarget) {
 		case CMD_TARGET_EXLED:
 		setExcitationLED((uint32_t) updateValue, 1);
+		ledSetByIR = updateValue;
 		break;
 		case CMD_TARGET_GAIN:
 		python480SetGain((uint32_t) updateValue);
+		gainSetByIR = updateValue;
 		break;
 		case CMD_TARGET_ROI_X:
 		roi_x_shift = updateValue;
@@ -259,6 +267,12 @@ void update_recording(uint8_t updateTarget, uint16_t updateValue)
 		if (updateValue == RESTART_KEY){
 			NVIC_SystemReset();
 		}
+		break;
+		#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
+		case CMD_TARGET_QUERY:
+		txQueryRespond(updateValue);
+		break;
+		#endif
 		default:
 		return;
 	}

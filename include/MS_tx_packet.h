@@ -16,7 +16,18 @@ message_id 1 is an image buffer, not a packet. Hosts that do not know packets sk
 
 #define TX_PACKET_PREAMBLE			0xF8552ED8UL	// not PREAMBLE_WORD: >= 9 bits from it and the dummy words at any bit offset
 #define TX_PACKET_OVERHEAD_BYTES	(4 * DUMMY_WORD_LENGTH + 12)	// dummy words, preamble, data_bytes/message_id, CRC
+// message_id values (1 is the image buffer in wlms.PacketType, #40)
+#define TX_MESSAGE_ID_DEVICE_INFO	0x02			// reply to TX_QUERY_DEVICE_INFO
+#define TX_MESSAGE_ID_STATUS		0x03			// reply to TX_QUERY_STATUS
+#define TX_MESSAGE_ID_CONFIG		0x04			// reply to TX_QUERY_CONFIG
+#define TX_MESSAGE_ID_QUERY_UNKNOWN	0x05			// reply to a query kind this firmware does not know
 #define TX_MESSAGE_ID_TEST			0xF0			// TX_TEST_PACKET_ENABLE
+
+// IR query (command target 10): value bits 3:0 kind, 11:4 tag. Replies start with tag and kind.
+#define TX_QUERY_DEVICE_INFO		0
+#define TX_QUERY_STATUS				1
+#define TX_QUERY_CONFIG				2
+#define TX_QUERY_REPEAT_MS			250				// the same query again within this time is a repeat
 
 #define TX_PACKET_MAX_DATA_BYTES	500				// bytes
 #define TX_PACKET_SLOTS				8				// packets queued or in flight
@@ -51,5 +62,8 @@ extern volatile uint32_t txPacketsDropped;
 #ifdef TX_TEST_PACKET_ENABLE
 void txTestPacket(void);
 #endif
+
+void txQueryRespond(uint16_t value);                    // from the IR command handler
+extern volatile uint32_t txQueriesAnswered;
 
 #endif /* MS_TX_PACKET_H_ */
