@@ -162,10 +162,8 @@ uint8_t updateTarget	= CMD_UNDEFINED;
 uint8_t updateValueLSB	= CMD_UNDEFINED;
 uint8_t updateValueMSB	= CMD_UNDEFINED;
 
-void usart_rx_cb(void)
+static void parse_ir_byte(uint8_t uartBuffer)
 {
-	volatile uint8_t uartBuffer = sercom_ir->USART.DATA.reg;
-	
 	if (((uartBuffer & CMD_HEADER_MASK) == CMD_USART_ID_HEADER) &&
 		(((uartBuffer & CMD_USART_PAYLOAD_MASK) == DEVICE_ID) || ((uartBuffer & CMD_USART_PAYLOAD_MASK) == 0)) &&
 		updateDevice == CMD_UNDEFINED &&
@@ -211,6 +209,15 @@ void usart_rx_cb(void)
 		updateTarget = CMD_UNDEFINED;
 		updateValueLSB = CMD_UNDEFINED;
 		updateValueMSB = CMD_UNDEFINED;
+	}
+}
+
+void usart_rx_cb(void)
+{
+	// the driver has already moved DATA into USART_0's buffer; DATA now holds the previous byte
+	uint8_t uartBuffer;
+	while (io_read(&USART_0.io, &uartBuffer, 1) == 1) {
+		parse_ir_byte(uartBuffer);
 	}
 }
 
