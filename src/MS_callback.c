@@ -313,6 +313,7 @@ void frameValid_cb(void)
 			bufferCount++; // A buffer has been filled (likely partially) and is ready for writing to SD card
 			#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
 			countTxOverrun();
+			sdo_dma_transfer_control(false); // the last buffer of the frame goes out now, not with the next frame
 			#endif
 			frameNum++; // Zero-Indexed
 			
