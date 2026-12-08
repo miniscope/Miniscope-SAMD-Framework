@@ -307,7 +307,11 @@ void frameValid_cb(void)
 			//tempCount++;
 			
 			//I think this line sometimes doesn't catch up with the SD card transfer trigger (Takuya)
-			setBufferHeader((BUFFER_BLOCK_LENGTH * PCC_BLOCK_SIZE_IN_WORDS - (BUFFER_HEADER_LENGTH + DUMMY_WORD_LENGTH)) - _dma_get_WRB_data(CONF_PCC_DMA_CHANNEL)); // This should get total beats transferred through DMA
+			uint32_t dataWordLength = (BUFFER_BLOCK_LENGTH * PCC_BLOCK_SIZE_IN_WORDS - (BUFFER_HEADER_LENGTH + DUMMY_WORD_LENGTH)) - _dma_get_WRB_data(CONF_PCC_DMA_CHANNEL); // This should get total beats transferred through DMA
+			setBufferHeader(dataWordLength);
+			#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
+			txSetImageLength(bufferCount % NUM_BUFFERS, dataWordLength);
+			#endif
 			
 			frameBufferCount = 0;
 			bufferCount++; // A buffer has been filled (likely partially) and is ready for writing to SD card
@@ -397,6 +401,9 @@ void pcc_dma_cb(struct camera_async_descriptor *const descr, uint32_t ch)
 		//tempCount++;
 		
 		setBufferHeader(BUFFER_BLOCK_LENGTH * PCC_BLOCK_SIZE_IN_WORDS - (BUFFER_HEADER_LENGTH + DUMMY_WORD_LENGTH));
+		#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
+		txSetImageLength(bufferCount % NUM_BUFFERS, BUFFER_BLOCK_LENGTH * PCC_BLOCK_SIZE_IN_WORDS - (BUFFER_HEADER_LENGTH + DUMMY_WORD_LENGTH));
+		#endif
 		bufferCount++;// increment counters
 		frameBufferCount++;
 

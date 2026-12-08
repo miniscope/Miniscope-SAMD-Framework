@@ -30,6 +30,7 @@ volatile DmacDescriptor TXLinkedList[NUM_BUFFERS];
 // (the DMAC suspends after every block): image buffers in order.
 enum { TX_BLOCK_NONE, TX_BLOCK_IMAGE };
 static volatile uint32_t txBlocksStarted = 0;		// since TXLinkedListInit; TXLinkedList[txBlocksStarted % NUM_BUFFERS] goes next
+static volatile uint16_t txImageBeats[NUM_BUFFERS];	// beats to send from each ring slot
 #endif
 
 #ifdef NANEYE_ENABLE
@@ -131,6 +132,7 @@ void TXLinkedListInit(void)
 		// Source and length are bound when the block starts (txBindNext)
 		TXLinkedList[i].BTCNT.reg = 0;
 		TXLinkedList[i].SRCADDR.reg = 0;
+		txImageBeats[i] = SDO_BUFFER_BEATS;
 
 		// We aren't actually using the STEPSIZE part of incrementing the source address.
 		TXLinkedList[i].BTCTRL.reg = DMAC_BTCTRL_STEPSIZE(0) | (CONF_DMAC_STEPSEL_1 << DMAC_BTCTRL_STEPSEL_Pos)\
@@ -218,6 +220,13 @@ void sdo_dma_transfer_complete_cb(void)
 	//increment if appropriate
 	sdo_dma_transfer_control(true);
 }
+// Send only the dummy words, header and pixels of a slot; the last buffer of a frame is partial
+void txSetImageLength(uint32_t slot, uint32_t dataWordLength)
+{
+	uint32_t beats = (DUMMY_WORD_LENGTH + BUFFER_HEADER_LENGTH + dataWordLength) * 4 / SDO_BEAT_BYTES;
+	txImageBeats[slot % NUM_BUFFERS] = (uint16_t)(beats < SDO_BUFFER_BEATS ? beats : SDO_BUFFER_BEATS);
+}
+
 static void txBind(uint32_t desc, const volatile void *start, uint32_t beats)
 {
 	TXLinkedList[desc].BTCNT.reg = (uint16_t)beats;
@@ -234,7 +243,7 @@ static uint8_t txBindNext(uint32_t desc)
 		return TX_BLOCK_NONE;
 	}
 	uint32_t slot = accounted % NUM_BUFFERS;
-	txBind(desc, &dataBuffer[slot][0], SDO_BUFFER_BEATS);
+	txBind(desc, &dataBuffer[slot][0], txImageBeats[slot]);
 	return TX_BLOCK_IMAGE;
 }
 
