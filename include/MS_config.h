@@ -51,6 +51,7 @@ The modes should be a set of peripherals used in the specified mode.
 #define EWL_ENABLE
 #define DMA_TO_SPI_ENABLE
 #define TX_SLIP_TELEMETRY_ENABLE // TX ring diagnostics in header slot 9, layout in setBufferHeader()
+//#define TX_TEST_PACKET_ENABLE // debug: one test packet per frame (MS_tx_packet.c)
 #define EXLED_PWM_ENABLE
 #define BATTERY_ENABLE
 #define BATTERY_CB_DISABLE
