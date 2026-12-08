@@ -26,6 +26,19 @@ uint32_t txPacketCRC32(const uint8_t *bytes, uint32_t length)
 	return crc ^ 0xFFFFFFFFUL;
 }
 
+uint16_t irCommandCRC12(const uint8_t *payloads, uint32_t length)
+{
+	uint16_t crc = 0xFFFF;
+
+	for (uint32_t i = 0; i < length; i++) {
+		crc ^= (uint16_t)payloads[i] << 8;
+		for (int k = 0; k < 8; k++) {
+			crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+		}
+	}
+	return crc & 0x0FFF;
+}
+
 uint32_t txPacketFrame(uint32_t *dst, uint32_t dstWords, uint16_t messageId, const uint8_t *data,
                        uint16_t dataBytes)
 {
@@ -70,9 +83,11 @@ volatile uint32_t txPacketsDropped = 0;
 bool txPacketQueue(uint16_t messageId, const uint8_t *data, uint16_t dataBytes)
 {
 	bool queued = false;
+	// test packets leave TX_PACKET_RESERVED_SLOTS free for answers and replies
+	uint32_t slots = messageId == TX_MESSAGE_ID_TEST ? TX_PACKET_SLOTS - TX_PACKET_RESERVED_SLOTS : TX_PACKET_SLOTS;
 
 	CRITICAL_SECTION_ENTER()
-	if (pktHead - pktDone < TX_PACKET_SLOTS && dataBytes <= TX_PACKET_MAX_DATA_BYTES) {
+	if (pktHead - pktDone < slots && dataBytes <= TX_PACKET_MAX_DATA_BYTES) {
 		uint32_t slot = pktHead % TX_PACKET_SLOTS;
 		txPacketWords[slot] = (uint16_t)txPacketFrame(txPacketPool[slot], TX_PACKET_SLOT_WORDS, messageId,
 		                                              data, dataBytes);
@@ -154,6 +169,18 @@ void txTestPacket(void)
 	}
 }
 #endif // TX_TEST_PACKET_ENABLE
+
+// ---- IR command v2 answers ----
+
+void txCommandAck(uint8_t seq, uint8_t status, uint8_t target, uint16_t value, uint16_t crcReceived,
+                  uint16_t crcComputed)
+{
+	uint8_t p[9] = {seq, status, target,
+	                (uint8_t)value, (uint8_t)(value >> 8),
+	                (uint8_t)crcReceived, (uint8_t)(crcReceived >> 8),
+	                (uint8_t)crcComputed, (uint8_t)(crcComputed >> 8)};
+	txPacketQueue(TX_MESSAGE_ID_CMD_ACK, p, sizeof(p));
+}
 
 // ---- IR queries: the reply goes into the stream as a packet, in the next idle time ----
 
