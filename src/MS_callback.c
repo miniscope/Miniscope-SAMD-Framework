@@ -8,6 +8,7 @@
 #include "MS_definitions.h"
 #include "dma_custom_driver.h"
 #include "python480.h"
+#include "MS_tx_packet.h"
 
 
 #ifdef PYTHON480_ENABLE
@@ -318,6 +319,9 @@ void frameValid_cb(void)
 			#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
 			countTxOverrun();
 			sdo_dma_transfer_control(false); // the last buffer of the frame goes out now, not with the next frame
+			#ifdef TX_TEST_PACKET_ENABLE
+			txTestPacket(); // goes out after the last buffer of the frame
+			#endif
 			#endif
 			frameNum++; // Zero-Indexed
 			
