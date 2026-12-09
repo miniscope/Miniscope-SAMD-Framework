@@ -447,6 +447,7 @@ void TXLinkedListInit(void);
 void PCCLinkedListInit(void);
 void sdo_dma_transfer_control(bool callback_flag);
 void txSetImageLength(uint32_t slot, uint32_t dataWordLength); // before bufferCount++ for that slot
+void txHoldForIR(void); // every received IR byte
 void sdmmc_dma_transfer_control(void);
 void sdo_dma_setup(void);
 void DataBufferInit(void);

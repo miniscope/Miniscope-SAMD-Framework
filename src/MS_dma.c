@@ -35,6 +35,17 @@ static volatile uint32_t txBlocksStarted = 0;		// since TXLinkedListInit; TXLink
 static volatile uint32_t txBlocksDone = 0;			// blocks the DMAC has finished (txCountDone)
 static volatile uint8_t  txBlockKind[NUM_BUFFERS];	// what each descriptor carried
 static volatile uint16_t txImageBeats[NUM_BUFFERS];	// beats to send from each ring slot
+
+// IR light also reaches the optical receiver, so the transmitter pauses at the next block boundary
+// while IR bytes arrive. Buffers wait in the ring; the pause ends early before the ring fills up.
+#define IR_TX_HOLD_MIN_MS	85		// from the first byte
+#define IR_TX_HOLD_MS		20		// after each further IR byte
+#define IR_TX_HOLD_MAX_MS	100		// per hold, and the minimum time between two holds
+#define IR_TX_HOLD_MAX_BACKLOG	(NUM_BUFFERS - NUM_BUFFERS / 4)	// buffers waiting: resume
+static volatile bool txHold = false;
+static volatile uint32_t txHoldStartMS = 0;
+static volatile uint32_t txHoldUntilMS = 0;
+static volatile uint32_t txHoldEndedMS = 0;
 #endif
 
 #ifdef NANEYE_ENABLE
@@ -240,9 +251,46 @@ static void txBind(uint32_t desc, const volatile void *start, uint32_t beats)
 	TXLinkedList[desc].SRCADDR.reg = (uint32_t)start + beats * SDO_BEAT_BYTES;
 }
 
+void txHoldForIR(void)
+{
+	CRITICAL_SECTION_ENTER()
+	uint32_t now = getCurrentTimeMS();
+	if (txHold) {
+		uint32_t until = now + IR_TX_HOLD_MS;
+		uint32_t cap = txHoldStartMS + IR_TX_HOLD_MAX_MS;
+		if ((int32_t)(until - cap) > 0) until = cap;
+		if ((int32_t)(until - txHoldUntilMS) > 0) txHoldUntilMS = until;
+	}
+	else if (now - txHoldEndedMS >= IR_TX_HOLD_MAX_MS) {
+		txHold = true;
+		txHoldStartMS = now;
+		txHoldUntilMS = now + IR_TX_HOLD_MIN_MS;
+	}
+	CRITICAL_SECTION_LEAVE()
+}
+
+static bool txHeld(void)
+{
+	if (!txHold) {
+		return false;
+	}
+	uint32_t now = getCurrentTimeMS();
+	uint32_t accounted = writeBufferCount + droppedBufferCount;
+	uint32_t backlog = (bufferCount > accounted) ? bufferCount - accounted : 0;
+	if ((int32_t)(now - txHoldUntilMS) >= 0 || backlog >= IR_TX_HOLD_MAX_BACKLOG) {
+		txHold = false;
+		txHoldEndedMS = now;
+		return false;
+	}
+	return true;
+}
+
 // Bind the next block: an image buffer if one waits, else a queued packet.
 static uint8_t txBindNext(uint32_t desc)
 {
+	if (txHeld()) {
+		return TX_BLOCK_NONE; // the next producer after the hold resumes
+	}
 	uint32_t accounted = writeBufferCount + droppedBufferCount;
 	const volatile uint32_t *packet;
 	uint32_t packetWords;

@@ -321,6 +321,7 @@ void usart_rx_cb(void)
 	// the driver has already moved DATA into USART_0's buffer; DATA now holds the previous byte
 	uint8_t uartBuffer;
 	while (io_read(&USART_0.io, &uartBuffer, 1) == 1) {
+		txHoldForIR();
 		parse_ir_byte(uartBuffer);
 	}
 }
