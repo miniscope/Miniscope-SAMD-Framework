@@ -154,15 +154,37 @@ void irReceive_cb(void)
 //#define CMD_TARGET_ROI_WIDTH			4
 //#define CMD_TARGET_EWL				5
 #define CMD_TARGET_DEVICE				50
+#define CMD_TARGET_QUERY				10	// reply with a packet in the stream (MS_tx_packet.c): value bits 3:0 kind, 11:4 tag
 
 #define CMD_UNDEFINED					0b11111111
+#define CMD_USART_RESET_BYTE			0xFF	// ends every v1 command (sent by mio after MSB); also the v2 wake byte
+
+void update_recording(uint8_t updateTarget, uint16_t updateValue);
+
+// IR command v2: ID with bit 5 set, target, LSB, MSB as in v1, then a sequence number (0-62) and a
+// CRC-12 (low 6 bits first). Applied only if the CRC matches; every frame gets a CMD_ACK packet.
+//   00 1 ddddd | 11 tttttt | 01 vvvvvv | 10 vvvvvv | 11 ssssss | 11 cccccc | 11 cccccc  [| 0xFF]
+#define CMD_USART_ID_V2_FLAG			0b00100000
+#define CMD_USART_ID_V2_DEVICE_MASK		0b00011111
+#define CMD_V2_FRAME_BYTES				7
+#define CMD_V2_DUPLICATE_MS				10000	// the same frame again within this time is a resend
+
+static const uint8_t irV2Headers[CMD_V2_FRAME_BYTES] = {
+	CMD_USART_ID_HEADER, CMD_USART_TARGET_HEADER, CMD_USART_VALUE_LSB_HEADER, CMD_USART_VALUE_MSB_HEADER,
+	CMD_USART_TARGET_HEADER, CMD_USART_TARGET_HEADER, CMD_USART_TARGET_HEADER
+};
+static uint8_t irV2Frame[CMD_V2_FRAME_BYTES];
+static uint8_t irV2Length = 0; // bytes of a v2 frame received so far, 0: none in progress
+
+volatile uint16_t ledSetByIR  = 0xFFFF; // last values set over IR, for the CONFIG reply; 0xFFFF: none since boot
+volatile uint16_t gainSetByIR = 0xFFFF;
 
 uint8_t updateDevice	= CMD_UNDEFINED;
 uint8_t updateTarget	= CMD_UNDEFINED;
 uint8_t updateValueLSB	= CMD_UNDEFINED;
 uint8_t updateValueMSB	= CMD_UNDEFINED;
 
-static void parse_ir_byte(uint8_t uartBuffer)
+static void parse_ir_byte_v1(uint8_t uartBuffer)
 {
 	if (((uartBuffer & CMD_HEADER_MASK) == CMD_USART_ID_HEADER) &&
 		(((uartBuffer & CMD_USART_PAYLOAD_MASK) == DEVICE_ID) || ((uartBuffer & CMD_USART_PAYLOAD_MASK) == 0)) &&
@@ -196,6 +218,14 @@ static void parse_ir_byte(uint8_t uartBuffer)
 		updateValueMSB == CMD_UNDEFINED)
 		{
 			updateValueMSB = uartBuffer & CMD_USART_PAYLOAD_MASK;
+	}
+	else if (uartBuffer == CMD_USART_RESET_BYTE &&
+		updateDevice != CMD_UNDEFINED &&
+		updateTarget != CMD_UNDEFINED &&
+		updateValueLSB != CMD_UNDEFINED &&
+		updateValueMSB != CMD_UNDEFINED)
+		{
+			// applied on the reset byte, so a v2 frame that lost its v2 flag is not applied without its CRC
 			uint16_t updateValue = (updateValueMSB << 6) + updateValueLSB;
 	
 			update_recording(updateTarget, updateValue);
@@ -212,6 +242,80 @@ static void parse_ir_byte(uint8_t uartBuffer)
 	}
 }
 
+static bool ir_target_known(uint8_t target)
+{
+	switch (target) {
+		case CMD_TARGET_EXLED: case CMD_TARGET_GAIN: case CMD_TARGET_ROI_X: case CMD_TARGET_ROI_Y:
+		case CMD_TARGET_SUBSAMPLE: case CMD_TARGET_DEVICE: case CMD_TARGET_QUERY:
+		return true;
+		default:
+		return false;
+	}
+}
+
+static void ir_command_v2(void)
+{
+	static uint8_t lastSeq = 0xFF, lastTarget = 0xFF;
+	static uint16_t lastValue = 0xFFFF;
+	static uint32_t lastMS = 0;
+	uint8_t payloads[5];
+
+	for (int i = 0; i < 5; i++) payloads[i] = irV2Frame[i] & CMD_USART_PAYLOAD_MASK;
+	uint8_t target = payloads[1];
+	uint16_t value = (uint16_t)(payloads[3] << 6) | payloads[2];
+	uint8_t seq = payloads[4];
+	uint16_t received = (uint16_t)((irV2Frame[6] & CMD_USART_PAYLOAD_MASK) << 6) | (irV2Frame[5] & CMD_USART_PAYLOAD_MASK);
+	uint16_t computed = irCommandCRC12(payloads, 5);
+
+	if (received != computed) {
+		txCommandAck(seq, IR_ACK_BAD_CRC, target, value, received, computed);
+		return;
+	}
+	if (!ir_target_known(target)) {
+		txCommandAck(seq, IR_ACK_UNKNOWN_TARGET, target, value, received, computed);
+		return;
+	}
+	uint32_t now = getCurrentTimeMS();
+	bool retry = seq == lastSeq && target == lastTarget && value == lastValue && now - lastMS < CMD_V2_DUPLICATE_MS;
+	lastSeq = seq; lastTarget = target; lastValue = value; lastMS = now;
+	// answer first: a reboot command does not come back
+	txCommandAck(seq, retry ? IR_ACK_DUPLICATE : IR_ACK_OK, target, value, received, computed);
+	if (!retry || target == CMD_TARGET_QUERY) {
+		update_recording(target, value); // a retried query sends its reply again
+	}
+}
+
+static void parse_ir_byte(uint8_t uartBuffer)
+{
+	if (irV2Length > 0) {
+		if ((uartBuffer & CMD_HEADER_MASK) == irV2Headers[irV2Length]) {
+			irV2Frame[irV2Length++] = uartBuffer;
+			if (irV2Length == CMD_V2_FRAME_BYTES) {
+				irV2Length = 0;
+				ir_command_v2();
+			}
+			return;
+		}
+		if (irV2Length >= 4) {
+			// broke off after the value: tell the host
+			uint16_t value = (uint16_t)((irV2Frame[3] & CMD_USART_PAYLOAD_MASK) << 6) | (irV2Frame[2] & CMD_USART_PAYLOAD_MASK);
+			txCommandAck(0xFF, IR_ACK_INCOMPLETE, irV2Frame[1] & CMD_USART_PAYLOAD_MASK, value, 0, 0);
+		}
+		irV2Length = 0;
+		// this byte may start the next frame
+	}
+	if (((uartBuffer & CMD_HEADER_MASK) == CMD_USART_ID_HEADER) && (uartBuffer & CMD_USART_ID_V2_FLAG)) {
+		uint8_t device = uartBuffer & CMD_USART_ID_V2_DEVICE_MASK;
+		updateDevice = updateTarget = updateValueLSB = updateValueMSB = CMD_UNDEFINED;
+		if (device == DEVICE_ID || device == 0) {
+			irV2Frame[0] = uartBuffer;
+			irV2Length = 1;
+		}
+		return;
+	}
+	parse_ir_byte_v1(uartBuffer);
+}
+
 void usart_rx_cb(void)
 {
 	// the driver has already moved DATA into USART_0's buffer; DATA now holds the previous byte
@@ -226,9 +330,11 @@ void update_recording(uint8_t updateTarget, uint16_t updateValue)
 	switch (updateTarget) {
 		case CMD_TARGET_EXLED:
 		setExcitationLED((uint32_t) updateValue, 1);
+		ledSetByIR = updateValue;
 		break;
 		case CMD_TARGET_GAIN:
 		python480SetGain((uint32_t) updateValue);
+		gainSetByIR = updateValue;
 		break;
 		case CMD_TARGET_ROI_X:
 		roi_x_shift = updateValue;
@@ -259,6 +365,12 @@ void update_recording(uint8_t updateTarget, uint16_t updateValue)
 		if (updateValue == RESTART_KEY){
 			NVIC_SystemReset();
 		}
+		break;
+		#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
+		case CMD_TARGET_QUERY:
+		txQueryRespond(updateValue);
+		break;
+		#endif
 		default:
 		return;
 	}
