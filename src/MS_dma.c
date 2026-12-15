@@ -17,6 +17,26 @@
 COMPILER_ALIGNED(16)
 volatile DmacDescriptor TXLinkedList[NUM_BUFFERS];
 
+#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
+#include "MS_tx_packet.h"
+
+#ifdef SDO_32BIT_ENABLE
+#define SDO_BEAT_BYTES		4
+#endif
+#ifdef SDO_8BIT_ENABLE
+#define SDO_BEAT_BYTES		1
+#endif
+#define SDO_BUFFER_BEATS	(BUFFER_BLOCK_LENGTH * SDO_BLOCK_SIZE_IN_WORDS)
+
+// The TX descriptor ring is fixed, but each descriptor is bound right before its block starts
+// (the DMAC suspends after every block): image buffers in order, packets when no buffer waits.
+enum { TX_BLOCK_NONE, TX_BLOCK_IMAGE, TX_BLOCK_PACKET };
+static volatile uint32_t txBlocksStarted = 0;		// since TXLinkedListInit; TXLinkedList[txBlocksStarted % NUM_BUFFERS] goes next
+static volatile uint32_t txBlocksDone = 0;			// blocks the DMAC has finished (txCountDone)
+static volatile uint8_t  txBlockKind[NUM_BUFFERS];	// what each descriptor carried
+static volatile uint16_t txImageBeats[NUM_BUFFERS];	// beats to send from each ring slot
+#endif
+
 #ifdef NANEYE_ENABLE
 COMPILER_ALIGNED(16) // not sure if necessary
 volatile DmacDescriptor NE_LinkedList[NUM_BUFFERS];// naneye linked list
@@ -99,30 +119,30 @@ void dmaEnable(void){
 #if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
 void TXLinkedListInit(void)
 {
+	// Start from a disabled channel, so the first block is loaded by setTXLinkedListPosition()
+	if (DMAC->Channel[SDO_DMA_CHANNEL].CHCTRLA.bit.ENABLE) {
+		DMAC->Channel[SDO_DMA_CHANNEL].CHCTRLA.bit.ENABLE = 0;
+		while (DMAC->Channel[SDO_DMA_CHANNEL].CHCTRLA.bit.ENABLE)
+		;
+	}
+	DMAC->Channel[SDO_DMA_CHANNEL].CHINTFLAG.reg = DMAC_CHINTFLAG_SUSP;
+
 	// transfer linked list
 	for (uint8_t i = 0; i < NUM_BUFFERS; i++) {
 		if (i == (NUM_BUFFERS - 1)) TXLinkedList[i].DESCADDR.reg = (uint32_t)&TXLinkedList[0];
 		// Last buffer in list. Need to loop back
 		else TXLinkedList[i].DESCADDR.reg = (uint32_t)&TXLinkedList[i + 1];
 		
-		
-		TXLinkedList[i].BTCNT.reg = BUFFER_BLOCK_LENGTH * SDO_BLOCK_SIZE_IN_WORDS;
+		// Source and length are bound when the block starts (txBindNext)
+		TXLinkedList[i].BTCNT.reg = 0;
+		TXLinkedList[i].SRCADDR.reg = 0;
+		txImageBeats[i] = SDO_BUFFER_BEATS;
 
 		// We aren't actually using the STEPSIZE part of incrementing the source address.
 		TXLinkedList[i].BTCTRL.reg = DMAC_BTCTRL_STEPSIZE(0) | (CONF_DMAC_STEPSEL_1 << DMAC_BTCTRL_STEPSEL_Pos)\
 		| (CONF_DMAC_DSTINC_1 << DMAC_BTCTRL_DSTINC_Pos) | (CONF_DMAC_SRCINC_1 << DMAC_BTCTRL_SRCINC_Pos)\
 		| DMAC_BTCTRL_BEATSIZE(CONF_DMAC_BEATSIZE_1) | DMAC_BTCTRL_BLOCKACT(CONF_DMAC_BLOCKACT_1 | 0x01)\
 		| DMAC_BTCTRL_EVOSEL(CONF_DMAC_EVOSEL_1) | DMAC_BTCTRL_VALID;
-		
-		// For sending out data
-		#ifdef SDO_32BIT_ENABLE
-		TXLinkedList[i].SRCADDR.reg = (uint32_t)(&dataBuffer[i][0]) + TXLinkedList[i].BTCNT.reg * 4;
-		#endif
-		#ifdef SDO_8BIT_ENABLE
-		TXLinkedList[i].SRCADDR.reg = (uint32_t)(&dataBuffer[i][0]) + TXLinkedList[i].BTCNT.reg;
-		#endif
-		// Destination address when incrementing address needs to be the end address and not the start address.
-		// I think the last scale multiplication needs to be either 3 or 5 but _dma_set_data_amount() uses a 4.
 		
 		// SDO_DATA_REG address should be SERCOM data register. This is defined in MS_definition.h
 		//TXLinkedList[i].DSTADDR.reg = (uint32_t) &sercom_sdo->SPI.DATA.reg;
@@ -132,7 +152,9 @@ void TXLinkedListInit(void)
 		TXLinkedList[i].DSTADDR.reg = (uint32_t) &sercom_sdo->USART.DATA.reg;
 		#endif
 	}
-	setTXLinkedListPosition(0);
+	txBlocksStarted = 0;
+	txBlocksDone = 0;
+	txPacketReset();
 }
 
 #ifdef NANEYE_ENABLE
@@ -204,78 +226,134 @@ void sdo_dma_transfer_complete_cb(void)
 	//increment if appropriate
 	sdo_dma_transfer_control(true);
 }
+// Send only the dummy words, header and pixels of a slot; the last buffer of a frame is partial
+void txSetImageLength(uint32_t slot, uint32_t dataWordLength)
+{
+	uint32_t beats = (DUMMY_WORD_LENGTH + BUFFER_HEADER_LENGTH + dataWordLength) * 4 / SDO_BEAT_BYTES;
+	txImageBeats[slot % NUM_BUFFERS] = (uint16_t)(beats < SDO_BUFFER_BEATS ? beats : SDO_BUFFER_BEATS);
+}
+
+static void txBind(uint32_t desc, const volatile void *start, uint32_t beats)
+{
+	TXLinkedList[desc].BTCNT.reg = (uint16_t)beats;
+	// Source address increments, so SRCADDR holds the end address
+	TXLinkedList[desc].SRCADDR.reg = (uint32_t)start + beats * SDO_BEAT_BYTES;
+}
+
+// Bind the next block: an image buffer if one waits, else a queued packet.
+static uint8_t txBindNext(uint32_t desc)
+{
+	uint32_t accounted = writeBufferCount + droppedBufferCount;
+	const volatile uint32_t *packet;
+	uint32_t packetWords;
+
+	if (bufferCount > accounted) {
+		uint32_t slot = accounted % NUM_BUFFERS;
+		txBind(desc, &dataBuffer[slot][0], txImageBeats[slot]);
+		return TX_BLOCK_IMAGE;
+	}
+	if (txPacketNext(&packet, &packetWords)) {
+		txBind(desc, packet, packetWords * 4 / SDO_BEAT_BYTES);
+		return TX_BLOCK_PACKET;
+	}
+	return TX_BLOCK_NONE;
+}
+
+// Bookkeeping for the block that is about to start
+static void txStarted(uint8_t kind)
+{
+	if (kind == TX_BLOCK_IMAGE) {
+		// this block sends ring slot writeBufferCount % NUM_BUFFERS (droppedBufferCount stays 0 on this path)
+		sdoUnsentMask &= ~(1UL << (writeBufferCount % NUM_BUFFERS));
+		writeBufferCount++;
+	}
+	else if (kind == TX_BLOCK_PACKET) {
+		txPacketStarted();
+	}
+	txBlockKind[txBlocksStarted % NUM_BUFFERS] = kind;
+	txBlocksStarted++;
+}
+
+// Count the blocks the DMAC has finished: all started ones while it is suspended, else all but the
+// one in flight. A producer can start the next block before the TX-complete callback runs.
+static void txCountDone(void)
+{
+	uint32_t done = txBlocksStarted;
+	if (DMAC->Channel[SDO_DMA_CHANNEL].CHINTFLAG.bit.SUSP == 0 && done != txBlocksDone) {
+		done--;
+	}
+	while (txBlocksDone != done) {
+		if (txBlockKind[txBlocksDone % NUM_BUFFERS] == TX_BLOCK_PACKET) {
+			txPacketDone();
+		}
+		txBlocksDone++;
+	}
+}
+
 // HS CHECK with naneye camera here
+// Called by producers (a buffer or packet is ready) and by the TX-complete callback.
 void sdo_dma_transfer_control(bool callback_flag) // flag if called via callback
 {
-		// for first call; if not enabled
+	CRITICAL_SECTION_ENTER()
+	txCountDone();
+	// for first call; if not enabled
 	if (DMAC->Channel[SDO_DMA_CHANNEL].CHCTRLA.bit.ENABLE == 0)
 	{
-		_dma_enable_transaction(SDO_DMA_CHANNEL, false);
-		sdoUnsentMask &= ~(1UL << (writeBufferCount % NUM_BUFFERS)); // block 0 = slot 0
-		writeBufferCount++; // not sure if this should be counted
-		return;
-	}
-	// guarded: an unsigned underflow would read as a huge backlog
-	uint32_t accounted = writeBufferCount + droppedBufferCount;
-	uint32_t backlog   = (bufferCount > accounted) ? (bufferCount - accounted) : 0;
-	if (backlog > sdoMaxBacklog) sdoMaxBacklog = backlog;
-
-	if (backlog > 0){
-		#ifdef PYTHON480_ENABLE
-		// send out pending bits and return
-		if(DMAC->Channel[SDO_DMA_CHANNEL].CHSTATUS.bit.PEND == 1){
-			sdo_dma_transfer_resume();
-			return;
+		uint8_t kind = txBindNext(0);
+		if (kind != TX_BLOCK_NONE) {
+			setTXLinkedListPosition(0);
+			txStarted(kind);
+			_dma_enable_transaction(SDO_DMA_CHANNEL, false);
 		}
+	}
+	else {
+		// guarded: an unsigned underflow would read as a huge backlog
+		uint32_t accounted = writeBufferCount + droppedBufferCount;
+		uint32_t backlog   = (bufferCount > accounted) ? (bufferCount - accounted) : 0;
+		if (backlog > sdoMaxBacklog) sdoMaxBacklog = backlog;
 
-		//end if middle of transfer
-		if(DMAC->Channel[SDO_DMA_CHANNEL].CHSTATUS.bit.BUSY == 1){
-			return;
-		}	
-
-		// if coming from TRCMP callback just resume
-		if(callback_flag == 1){
+		// A producer resumes a suspended channel (trigger pending), mid-block the TX-complete
+		// callback starts the next block
+		if (DMAC->Channel[SDO_DMA_CHANNEL].CHSTATUS.bit.PEND == 1) {
 			sdo_dma_transfer_resume();
-			return;
 		}
-		#endif
+		else if (DMAC->Channel[SDO_DMA_CHANNEL].CHSTATUS.bit.BUSY == 0 && callback_flag) {
+			sdo_dma_transfer_resume();
+		}
 	}
-
-
-	#ifndef PYTHON480_ENABLE //just send out
-	if(DMAC->Channel[SDO_DMA_CHANNEL].CHCTRLA.bit.ENABLE == 0)
-	{
-		_dma_enable_transaction(SDO_DMA_CHANNEL, false);
-	}
-	sdo_dma_transfer_resume();
-	#endif
+	CRITICAL_SECTION_LEAVE()
 }
-// Telemetry: slot the hardware sends next (write-back DESCADDR) minus writeBufferCount, mod
-// NUM_BUFFERS. Must stay 0.
+// Telemetry: descriptor the hardware fetches next (write-back DESCADDR) minus the one software just
+// bound (txBlocksStarted), mod NUM_BUFFERS. Must stay 0.
 static void sdo_measure_tx_phase(void)
 {
 	uint32_t nextDesc = _dma_get_DESCADDR(SDO_DMA_CHANNEL);
 	uint32_t hwSlot   = (nextDesc - (uint32_t)&TXLinkedList[0]) / sizeof(TXLinkedList[0]);
 	if (hwSlot >= NUM_BUFFERS) return; // write-back not valid before the first block
 
-	uint32_t err = (hwSlot + NUM_BUFFERS - (writeBufferCount % NUM_BUFFERS)) % NUM_BUFFERS;
+	uint32_t err = (hwSlot + NUM_BUFFERS - (txBlocksStarted % NUM_BUFFERS)) % NUM_BUFFERS;
 	if (err != sdoPhaseErr) sdoSlipCount++;
 	sdoPhaseErr = err;
 }
 
 // Resume only after the previous block has finished: SUSP is set once per block and cleared here.
-// A resume issued mid-block is ignored by the DMAC and must not be counted in writeBufferCount.
+// A resume issued mid-block is ignored by the DMAC (and would skip the next suspend, sending a
+// descriptor that was not bound yet), so it is never issued then.
 void sdo_dma_transfer_resume(void)
 {
 	if (DMAC->Channel[SDO_DMA_CHANNEL].CHINTFLAG.bit.SUSP == 0) {
 		sdoSkippedResume++; // still in flight; the TX-complete callback will resume
 		return;
 	}
+	uint8_t kind = txBindNext(txBlocksStarted % NUM_BUFFERS);
+	if (kind == TX_BLOCK_NONE) {
+		// Nothing waiting: stay suspended with SUSP set, so the next producer resumes
+		return;
+	}
 	DMAC->Channel[SDO_DMA_CHANNEL].CHINTFLAG.reg = DMAC_CHINTFLAG_SUSP;
 	sdo_measure_tx_phase();
-	// this resume starts slot writeBufferCount % NUM_BUFFERS (phaseErr above checks exactly that)
-	sdoUnsentMask &= ~(1UL << (writeBufferCount % NUM_BUFFERS));
-	writeBufferCount++;
+	txStarted(kind);
+	__DMB(); // descriptor written before the DMAC fetches it
 	DMAC->Channel[SDO_DMA_CHANNEL].CHCTRLB.reg = 0x2;
 	//sdo_dma_transfer_trigger(); // SERCOM 5 is triggering so not necessary
 }

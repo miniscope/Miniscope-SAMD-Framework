@@ -8,6 +8,7 @@
 #include "MS_definitions.h"
 #include "dma_custom_driver.h"
 #include "python480.h"
+#include "MS_tx_packet.h"
 
 
 #ifdef PYTHON480_ENABLE
@@ -307,12 +308,20 @@ void frameValid_cb(void)
 			//tempCount++;
 			
 			//I think this line sometimes doesn't catch up with the SD card transfer trigger (Takuya)
-			setBufferHeader((BUFFER_BLOCK_LENGTH * PCC_BLOCK_SIZE_IN_WORDS - (BUFFER_HEADER_LENGTH + DUMMY_WORD_LENGTH)) - _dma_get_WRB_data(CONF_PCC_DMA_CHANNEL)); // This should get total beats transferred through DMA
+			uint32_t dataWordLength = (BUFFER_BLOCK_LENGTH * PCC_BLOCK_SIZE_IN_WORDS - (BUFFER_HEADER_LENGTH + DUMMY_WORD_LENGTH)) - _dma_get_WRB_data(CONF_PCC_DMA_CHANNEL); // This should get total beats transferred through DMA
+			setBufferHeader(dataWordLength);
+			#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
+			txSetImageLength(bufferCount % NUM_BUFFERS, dataWordLength);
+			#endif
 			
 			frameBufferCount = 0;
 			bufferCount++; // A buffer has been filled (likely partially) and is ready for writing to SD card
 			#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
 			countTxOverrun();
+			sdo_dma_transfer_control(false); // the last buffer of the frame goes out now, not with the next frame
+			#ifdef TX_TEST_PACKET_ENABLE
+			txTestPacket(); // goes out after the last buffer of the frame
+			#endif
 			#endif
 			frameNum++; // Zero-Indexed
 			
@@ -396,6 +405,9 @@ void pcc_dma_cb(struct camera_async_descriptor *const descr, uint32_t ch)
 		//tempCount++;
 		
 		setBufferHeader(BUFFER_BLOCK_LENGTH * PCC_BLOCK_SIZE_IN_WORDS - (BUFFER_HEADER_LENGTH + DUMMY_WORD_LENGTH));
+		#if defined(DMA_TO_SPI_ENABLE) || defined(DMA_TO_USART_ENABLE)
+		txSetImageLength(bufferCount % NUM_BUFFERS, BUFFER_BLOCK_LENGTH * PCC_BLOCK_SIZE_IN_WORDS - (BUFFER_HEADER_LENGTH + DUMMY_WORD_LENGTH));
+		#endif
 		bufferCount++;// increment counters
 		frameBufferCount++;
 
