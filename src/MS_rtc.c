@@ -42,7 +42,7 @@ void rtcInit(void)
 	rtcRunning = false;
 
 	if (!startXOSC32K()) {
-		// No crystal: getCurrentTimeMS() keeps the TC1 tick and timestamp_source reports TC1.
+		// No crystal: getCurrentTimeMS() keeps the TC1 tick.
 		return;
 	}
 

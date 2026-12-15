@@ -15,12 +15,6 @@ typedef enum _wlms_PacketType {
     wlms_PacketType_PACKET_TYPE_IMAGE = 1 /* pixel data follows the header area */
 } wlms_PacketType;
 
-/* Clock behind timestamp_ms. 0 is the normal case, so it costs nothing on the wire. */
-typedef enum _wlms_TimestampSource {
-    wlms_TimestampSource_TIMESTAMP_SOURCE_RTC = 0, /* RTC on the 32.768 kHz crystal */
-    wlms_TimestampSource_TIMESTAMP_SOURCE_TC1 = 1 /* fallback: TC1 tick on the open-loop DFLL, RTC not running */
-} wlms_TimestampSource;
-
 /* Struct definitions */
 /* Firmware version, FW_VERSION_* in MS_version.h. Keep this message unchanged: a host decodes it on
  its own to pick the BufferHeader schema. */
@@ -37,7 +31,6 @@ typedef struct _wlms_BufferHeader {
     wlms_Version fw_version;
     wlms_PacketType packet_type;
     uint32_t device_id; /* DEVICE_ID, also the IR command address */
-    wlms_TimestampSource timestamp_source;
     /* buffer and frame */
     uint32_t frame_number; /* since boot */
     uint32_t buffer_count; /* since boot */
@@ -65,20 +58,15 @@ extern "C" {
 #define _wlms_PacketType_MAX wlms_PacketType_PACKET_TYPE_IMAGE
 #define _wlms_PacketType_ARRAYSIZE ((wlms_PacketType)(wlms_PacketType_PACKET_TYPE_IMAGE+1))
 
-#define _wlms_TimestampSource_MIN wlms_TimestampSource_TIMESTAMP_SOURCE_RTC
-#define _wlms_TimestampSource_MAX wlms_TimestampSource_TIMESTAMP_SOURCE_TC1
-#define _wlms_TimestampSource_ARRAYSIZE ((wlms_TimestampSource)(wlms_TimestampSource_TIMESTAMP_SOURCE_TC1+1))
-
 
 #define wlms_BufferHeader_packet_type_ENUMTYPE wlms_PacketType
-#define wlms_BufferHeader_timestamp_source_ENUMTYPE wlms_TimestampSource
 
 
 /* Initializer values for message structs */
 #define wlms_Version_init_default                {0, 0, 0}
-#define wlms_BufferHeader_init_default           {false, wlms_Version_init_default, _wlms_PacketType_MIN, 0, _wlms_TimestampSource_MIN, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0}
+#define wlms_BufferHeader_init_default           {false, wlms_Version_init_default, _wlms_PacketType_MIN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0}
 #define wlms_Version_init_zero                   {0, 0, 0}
-#define wlms_BufferHeader_init_zero              {false, wlms_Version_init_zero, _wlms_PacketType_MIN, 0, _wlms_TimestampSource_MIN, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0}
+#define wlms_BufferHeader_init_zero              {false, wlms_Version_init_zero, _wlms_PacketType_MIN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define wlms_Version_major_tag                   1
@@ -87,7 +75,6 @@ extern "C" {
 #define wlms_BufferHeader_fw_version_tag         1
 #define wlms_BufferHeader_packet_type_tag        2
 #define wlms_BufferHeader_device_id_tag          3
-#define wlms_BufferHeader_timestamp_source_tag   4
 #define wlms_BufferHeader_frame_number_tag       5
 #define wlms_BufferHeader_buffer_count_tag       6
 #define wlms_BufferHeader_buffer_in_frame_tag    7
@@ -113,7 +100,6 @@ X(a, STATIC,   SINGULAR, UINT32,   patch,             3)
 X(a, STATIC,   OPTIONAL, MESSAGE,  fw_version,        1) \
 X(a, STATIC,   SINGULAR, UENUM,    packet_type,       2) \
 X(a, STATIC,   SINGULAR, UINT32,   device_id,         3) \
-X(a, STATIC,   SINGULAR, UENUM,    timestamp_source,   4) \
 X(a, STATIC,   SINGULAR, UINT32,   frame_number,      5) \
 X(a, STATIC,   SINGULAR, UINT32,   buffer_count,      6) \
 X(a, STATIC,   SINGULAR, UINT32,   buffer_in_frame,   7) \
@@ -139,7 +125,7 @@ extern const pb_msgdesc_t wlms_BufferHeader_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define WLMS_WLMS_HEADER_PB_H_MAX_SIZE           wlms_BufferHeader_size
-#define wlms_BufferHeader_size                   103
+#define wlms_BufferHeader_size                   101
 #define wlms_Version_size                        18
 
 #ifdef __cplusplus

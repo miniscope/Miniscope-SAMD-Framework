@@ -170,7 +170,7 @@ crystal in 32-bit mode and `getCurrentTimeMS()` converts the count to ms, which 
 (about 20 ppm). TC1 keeps scheduling the periodic tasks.
 
 `rtcInit()` clears the oscillator's ONDEMAND bit, waits up to 0.5 s for XOSC32K ready and on failure keeps the
-TC1 tick. `timestamp_source` in the protobuf header says which one is in use.
+TC1 tick.
 The 32-bit count wraps after 36.4 h. Rig-verified 2026-10-02: host-vs-MCU clock -23 ppm instead of +2405 ppm.
 
 ### HEADER_PROTOBUF_ENABLE
