@@ -93,8 +93,8 @@
 #define MCU_TEMP_READ_PERIOD_TICKS				4 // Temperature is read every N checkBattVoltage_cb ticks (500 ms each): 4 -> 2 s
 // -------------------------------------------
 
-// ------------ PYTHON480 black reference and die temperature (PYTHON480_SENSOR_ENABLE) ----
-// Sent as sensor_temp_raw and black_ref in the protobuf header (proto/wlms_header.proto).
+// ------------ PYTHON480 black reference (PYTHON480_SENSOR_ENABLE) ----
+// Sent as black_ref in the protobuf header (proto/wlms_header.proto).
 // The sensor sends one reference line (reg 207) at the start of each frame, filled with the black
 // average of each kernel column (reg 129[14] ref_mode) and passed to the PCC (reg 130[3]). The PCC DMA
 // captures it into blackRefLine[] ahead of the ring buffer, so the image keeps its full size.
@@ -112,8 +112,6 @@
 #define PYTHON480_REG130						0x0015
 #define PYTHON480_REF_LINES						0x0014		// generated but gated from line_valid
 #endif
-#define PYTHON480_REG_TEMP_CONFIG				96			// [0] enable the die temperature sensor
-#define PYTHON480_REG_TEMP						97			// [7:0] die temperature, ~0.75 degC/LSB
 // -------------------------------------------
 
 // ------------ RTC timestamp ----------------
@@ -242,7 +240,6 @@ extern volatile uint16_t battVolt;
 extern volatile uint8_t wptVolt;
 extern volatile int32_t mcuTempCentiC; // MCU die temperature in 0.01 degC, updated by checkBattVoltage_cb
 #ifdef PYTHON480_SENSOR_ENABLE
-extern volatile uint8_t sensorTempRaw; // PYTHON480 die temperature (reg 97), updated by checkBattVoltage_cb
 extern volatile uint32_t blackRefLine[BLACKREF_LINE_WORDS]; // reference line of the current frame, written by the PCC DMA
 #endif
 extern volatile uint32_t startTimeMS;

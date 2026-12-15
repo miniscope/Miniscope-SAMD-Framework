@@ -49,7 +49,6 @@ void setBufferHeaderProtobuf(volatile uint32_t *areaWords, uint32_t dataBytes)
 		h.mcu_temp_centi_c     = mcuTempCentiC;
 	}
 	#ifdef PYTHON480_SENSOR_ENABLE
-	h.sensor_temp_raw = sensorTempRaw;
 	// Reference line captured at the start of this frame: it repeats 4 values (pixel index % 4) that
 	// differ by at most 1 count, so send their rounded average
 	uint32_t ref = blackRefLine[0];
