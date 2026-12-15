@@ -118,8 +118,7 @@
 
 // ------------ RTC timestamp ----------------
 // With RTC_TIMESTAMP_ENABLE, getCurrentTimeMS() derives the header timestamps from the RTC counting the
-// 32.768 kHz crystal instead of the TC1 tick on the open-loop DFLL. timestamp_source in the
-// protobuf header says which one is in use.
+// 32.768 kHz crystal instead of the TC1 tick on the open-loop DFLL.
 #define RTC_XOSC32K_READY_TIMEOUT_US			500000	// XOSC32K start-up is ~62 ms (STARTUP 0); give up after 0.5 s and keep the TC1 tick
 #define RTC_XOSC32K_POLL_US						100
 // -------------------------------------------

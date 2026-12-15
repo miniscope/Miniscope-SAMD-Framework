@@ -27,10 +27,6 @@ void setBufferHeaderProtobuf(volatile uint32_t *areaWords, uint32_t dataBytes)
 	h.fw_version.patch = FW_VERSION_PATCH;
 	h.packet_type = wlms_PacketType_PACKET_TYPE_IMAGE;
 	h.device_id   = DEVICE_ID;
-	h.timestamp_source = wlms_TimestampSource_TIMESTAMP_SOURCE_TC1;
-	#ifdef RTC_TIMESTAMP_ENABLE
-	if (rtcIsRunning()) h.timestamp_source = wlms_TimestampSource_TIMESTAMP_SOURCE_RTC;
-	#endif
 
 	h.frame_number    = frameNum;
 	h.buffer_count    = bufferCount;
