@@ -44,7 +44,6 @@ typedef struct _wlms_BufferHeader {
     uint32_t input_voltage_raw; /* 8-bit ADC count, wireless power input */
     bool has_mcu_temp_centi_c;
     int32_t mcu_temp_centi_c; /* 0.01 degC, absent if the sensor has not reported yet */
-    uint32_t sensor_temp_raw; /* PYTHON480 die temperature, reg 97, ~0.75 degC/LSB */
     uint32_t black_ref; /* black reference level of the frame, rounded average of its 4 phases */
 } wlms_BufferHeader;
 
@@ -64,9 +63,9 @@ extern "C" {
 
 /* Initializer values for message structs */
 #define wlms_Version_init_default                {0, 0, 0}
-#define wlms_BufferHeader_init_default           {false, wlms_Version_init_default, _wlms_PacketType_MIN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0}
+#define wlms_BufferHeader_init_default           {false, wlms_Version_init_default, _wlms_PacketType_MIN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0}
 #define wlms_Version_init_zero                   {0, 0, 0}
-#define wlms_BufferHeader_init_zero              {false, wlms_Version_init_zero, _wlms_PacketType_MIN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0}
+#define wlms_BufferHeader_init_zero              {false, wlms_Version_init_zero, _wlms_PacketType_MIN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define wlms_Version_major_tag                   1
@@ -85,7 +84,6 @@ extern "C" {
 #define wlms_BufferHeader_battery_voltage_raw_tag 12
 #define wlms_BufferHeader_input_voltage_raw_tag  13
 #define wlms_BufferHeader_mcu_temp_centi_c_tag   14
-#define wlms_BufferHeader_sensor_temp_raw_tag    15
 #define wlms_BufferHeader_black_ref_tag          18
 
 /* Struct field encoding specification for nanopb */
@@ -110,7 +108,6 @@ X(a, STATIC,   SINGULAR, UINT32,   pixel_bytes,      11) \
 X(a, STATIC,   SINGULAR, UINT32,   battery_voltage_raw,  12) \
 X(a, STATIC,   SINGULAR, UINT32,   input_voltage_raw,  13) \
 X(a, STATIC,   OPTIONAL, SINT32,   mcu_temp_centi_c,  14) \
-X(a, STATIC,   SINGULAR, UINT32,   sensor_temp_raw,  15) \
 X(a, STATIC,   SINGULAR, UINT32,   black_ref,        18)
 #define wlms_BufferHeader_CALLBACK NULL
 #define wlms_BufferHeader_DEFAULT NULL
@@ -125,7 +122,7 @@ extern const pb_msgdesc_t wlms_BufferHeader_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define WLMS_WLMS_HEADER_PB_H_MAX_SIZE           wlms_BufferHeader_size
-#define wlms_BufferHeader_size                   101
+#define wlms_BufferHeader_size                   95
 #define wlms_Version_size                        18
 
 #ifdef __cplusplus

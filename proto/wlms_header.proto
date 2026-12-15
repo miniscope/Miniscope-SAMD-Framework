@@ -49,10 +49,9 @@ message BufferHeader {
   uint32 battery_voltage_raw = 12;  // 8-bit ADC count
   uint32 input_voltage_raw = 13;    // 8-bit ADC count, wireless power input
   optional sint32 mcu_temp_centi_c = 14;  // 0.01 degC, absent if the sensor has not reported yet
-  uint32 sensor_temp_raw = 15;   // PYTHON480 die temperature, reg 97, ~0.75 degC/LSB
   uint32 black_ref = 18;         // black reference level of the frame, rounded average of its 4 phases
 
-  // 0.6.0: timestamp_source (4), black_ref as 4 bytes (16), tx_diag (17)
-  reserved 4, 16, 17;
-  reserved "timestamp_source", "tx_diag";
+  // 0.6.0: timestamp_source (4), sensor_temp_raw (15), black_ref as 4 bytes (16), tx_diag (17)
+  reserved 4, 15, 16, 17;
+  reserved "timestamp_source", "sensor_temp_raw", "tx_diag";
 }
