@@ -59,9 +59,6 @@ void startRecording()
 	#ifdef PYTHON480_SENSOR_ENABLE
 	sensorTempRaw = readSensorTemperature(); // first value; checkBattVoltage_cb updates it while recording
 	#endif
-	#ifdef VERSION_SIDEBAND_ENABLE
-	buildVersionRecord(); // last, so every flag it reports is final
-	#endif
 	
 	deviceState &= ~(DEVICE_STATE_IDLE);
 	deviceState &= ~(DEVICE_STATE_START_RECORDING);
