@@ -79,9 +79,6 @@ void buildVersionRecord(void)
 	#ifdef PYTHON480_SENSOR_ENABLE
 	flags |= VR_FLAG_BLACKREF | VR_FLAG_SENSOR_TEMP;
 	#endif
-	#ifdef TX_SLIP_TELEMETRY_ENABLE
-	flags |= VR_FLAG_TX_SLIP_TELEMETRY;
-	#endif
 	#ifdef MCU_TEMP_ENABLE
 	flags |= VR_FLAG_MCU_TEMP;
 	#endif
