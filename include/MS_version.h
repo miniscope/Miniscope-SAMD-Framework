@@ -12,9 +12,10 @@ run the pre-build script report hash 0 (unknown).
 
 // Semantic version, the next after release tag v0.3.1; 0.4.0 adds the 13-word header with CRC word;
 // 0.5.0 adds the black reference word and the PYTHON480 temperature (header layout 4, 14 words);
-// 0.6.0 replaces the word layout with a protobuf header (HEADER_PROTOBUF_ENABLE, proto/wlms_header.proto).
+// 0.6.0 replaces the word layout with a protobuf header (HEADER_PROTOBUF_ENABLE, proto/wlms_header.proto);
+// 0.7.0 drops tx_diag and sends black_ref as one value.
 #define FW_VERSION_MAJOR	0
-#define FW_VERSION_MINOR	6
+#define FW_VERSION_MINOR	7
 #define FW_VERSION_PATCH	0
 // Decode key in the buffer header (fw_version_major/minor/patch): a header change bumps at least FW_VERSION_MINOR.
 

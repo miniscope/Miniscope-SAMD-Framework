@@ -184,7 +184,6 @@
 // VR_FLAGS bits
 #define VR_FLAG_RTC_TIMESTAMP					(1 << 0)	// slot 7 comes from the RTC/crystal
 #define VR_FLAG_BLACKREF						(1 << 1)	// word 12 carries the black reference level
-#define VR_FLAG_TX_SLIP_TELEMETRY				(1 << 2)
 #define VR_FLAG_SENSOR_TEMP						(1 << 3)	// word 1 bits 23:16 carry the PYTHON480 temperature
 #define VR_FLAG_MCU_TEMP						(1 << 4)
 // bits 6:5 reserved, 0
@@ -329,10 +328,6 @@ extern volatile uint32_t sdoUnsentMask;
 #if NUM_BUFFERS > 32
 #error "sdoUnsentMask holds one bit per ring slot, so NUM_BUFFERS must be <= 32"
 #endif
-extern volatile uint32_t sdoSkippedResume;
-extern volatile uint32_t sdoSlipCount;
-extern volatile uint32_t sdoPhaseErr;
-extern volatile uint32_t sdoMaxBacklog;
 extern volatile uint32_t droppedBufferCount;
 extern volatile uint32_t droppedFrameCount;
 extern volatile uint32_t framesToDrop;

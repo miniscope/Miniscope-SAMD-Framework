@@ -54,21 +54,10 @@ void setBufferHeaderProtobuf(volatile uint32_t *areaWords, uint32_t dataBytes)
 	}
 	#ifdef PYTHON480_SENSOR_ENABLE
 	h.sensor_temp_raw = sensorTempRaw;
-	// Byte p = reference-line pixels with index % 4 == p, captured at the start of this frame
+	// Reference line captured at the start of this frame: it repeats 4 values (pixel index % 4) that
+	// differ by at most 1 count, so send their rounded average
 	uint32_t ref = blackRefLine[0];
-	h.black_ref.size = 4;
-	h.black_ref.bytes[0] = (uint8_t)(ref);
-	h.black_ref.bytes[1] = (uint8_t)(ref >> 8);
-	h.black_ref.bytes[2] = (uint8_t)(ref >> 16);
-	h.black_ref.bytes[3] = (uint8_t)(ref >> 24);
-	#endif
-
-	#ifdef TX_SLIP_TELEMETRY_ENABLE
-	h.tx_diag.size = 4;
-	h.tx_diag.bytes[0] = (uint8_t)sdoSlipCount;     // slips
-	h.tx_diag.bytes[1] = (uint8_t)sdoPhaseErr;      // slot out of order
-	h.tx_diag.bytes[2] = (uint8_t)sdoSkippedResume; // restarts skipped
-	h.tx_diag.bytes[3] = (uint8_t)sdoMaxBacklog;    // max waiting
+	h.black_ref = ((ref & 0xFF) + ((ref >> 8) & 0xFF) + ((ref >> 16) & 0xFF) + (ref >> 24) + 2) / 4;
 	#endif
 
 	// The header area is CPU-owned until the transmitter picks the buffer up, so nanopb may write
