@@ -26,7 +26,6 @@
 #define DEVICE_STATE_START_RECORDING	1<<2
 #define DEVICE_STATE_RECORDING			1<<3
 #define DEVICE_STATE_STOP_RECORDING		1<<4
-#define DEVICE_STATE_CHARGING			1<<5
 #define DEVICE_STATE_CONFIG_LOADED		1<<6
 #define DEVICE_STATE_ERROR				1<<7
 #define DEVICE_STATE_LOW_VOLTAGE		1<<8
@@ -420,7 +419,6 @@ void resetGlobalVar(void);
 void millisecondTimer_cb(const struct timer_task *const timer_task);
 void checkBattVoltage_cb(const struct timer_task *const timer_task);
 void sdo_dma_transfer_complete_cb(void);
-void battCharging_cb(void);
 void irReceive_cb(void);
 void pushButton_cb(void);
 void frameValid_cb(void);

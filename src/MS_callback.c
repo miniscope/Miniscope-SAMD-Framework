@@ -558,26 +558,3 @@ void sdmmc_dma_transfer_control(void)
 }
 #endif
 
-#ifdef BATTERY_ENABLE
-void battCharging_cb(void)
-{
-	#if 0
-	bool pinState = gpio_get_pin_level(nCHRG);
-	if (pinState == true) {
-		// Not charging
-		while(deviceState &= ~(DEVICE_STATE_CHARGING)){
-			gpio_toggle_pin_level(LED_STATUS);
-			delay_ms(5000);
-		}
-	}
-
-	else {
-		// charging
-		while(deviceState |= DEVICE_STATE_CHARGING){
-			gpio_toggle_pin_level(LED_STATUS);
-			delay_ms(250);
-		}
-	}
-	#endif
-}
-#endif

@@ -231,31 +231,6 @@ void peripheralInit(void)
 // HS CHECK: MIght need to add something for the NE Camera here:
 // if peripheral is running, refuses to change - disables SPI and then waits until SPI gets disabled, and then changes
 // the parameters, and then restarts SPI, and restarts peripherals
-	/*
-	#if defined(DMA_TO_SPI_ENABLE) && defined(SPI_SERCOM0_ENABLE)
-	SERCOM0->SPI.CTRLA.bit.ENABLE = 0; // Disable SPI
-	while (SERCOM0->SPI.SYNCBUSY.bit.ENABLE)
-	;                                 // Wait for disable
-	hri_sercomspi_set_CTRLC_ICSPACE_bf(SERCOM0, SPI_ICSPACE_MS);
-	hri_sercomspi_write_BAUD_reg(SERCOM0, SPI_BAUD_MS);
-	SERCOM0->SPI.CTRLC.bit.DATA32B = 1; // Enable 32-bit mode
-	SERCOM0->SPI.CTRLA.bit.ENABLE = 1;  // Re-enable SPI
-	while (SERCOM0->SPI.SYNCBUSY.bit.ENABLE)
-	;                                 // Wait for disable
-	#endif
-*/
-	
-	//Following are codes for preliminary tests. Might not be needed anymore
-	#if defined(DMA_TO_SPI_ENABLE) && defined(SPI_SERCOM7_ENABLE)
-	hri_sercomspi_set_CTRLC_ICSPACE_bf(SERCOM7, SPI_ICSPACE_MS);
-	hri_sercomspi_write_BAUD_reg(SERCOM7, SPI_BAUD_MS);
-	spi_m_sync_enable(&SPI_0);
-	#endif
-	
-	#if defined(NODMA_SPI_ENABLE) && defined(SPI_SERCOM0_ENABLE)
-	SERCOM0->SPI.CTRLA.bit.ENABLE = 0x01;
-	SERCOM0->SPI.DATA.reg = (uint32_t) dataBuffer[0][1];
-	#endif
 }
 
 void configPropInit(void){
@@ -311,12 +286,6 @@ void irqInit(void){
 	// Setup callbacks for interrupts
 	#ifdef IR_TRIGGER_ENABLE
 	ext_irq_register(PIN_PB22, irReceive_cb);
-	#endif
-	
-	#ifdef BATTERY_ENABLE
-	#ifndef BATTERY_CB_DISABLE
-	ext_irq_register(PIN_PB23, battCharging_cb);
-	#endif
 	#endif
 	
 	#ifdef PYTHON480_ENABLE
@@ -421,6 +390,11 @@ void setExcitationLED(uint32_t value, bool enable)
 void setEWL(uint32_t value)
 {
 	I2C_BB_write(EWL_I2C_ADDR,value);
+}
+#else
+void setEWL(uint32_t value)
+{
+	(void)value; // no tuning lens
 }
 #endif
 
