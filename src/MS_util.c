@@ -326,6 +326,16 @@ void irqInit(void){
 	#ifdef PUSH_BUT_ENABLE
 	ext_irq_register(PIN_PA25, pushButton_cb);
 	#endif
+
+	// EIC channels 6 and 7 are on in the Atmel START config but unused. Channel 6 is not in the
+	// EIC pin map, so once it fires the ASF handler's lookup never ends. Turn both off.
+	EIC->CTRLA.bit.ENABLE = 0; // CONFIG is writable only while the EIC is off
+	while (EIC->SYNCBUSY.bit.ENABLE);
+	EIC->CONFIG[0].reg &= ~(EIC_CONFIG_SENSE6_Msk | EIC_CONFIG_FILTEN6 | EIC_CONFIG_SENSE7_Msk | EIC_CONFIG_FILTEN7);
+	EIC->INTENCLR.reg = EIC_INTENCLR_EXTINT((1 << 6) | (1 << 7));
+	EIC->INTFLAG.reg = EIC_INTFLAG_EXTINT((1 << 6) | (1 << 7));
+	EIC->CTRLA.bit.ENABLE = 1;
+	while (EIC->SYNCBUSY.bit.ENABLE);
 }
 
 void setConfigBlockProp(uint8_t position, uint32_t value) {
