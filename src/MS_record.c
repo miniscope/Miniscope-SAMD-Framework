@@ -23,10 +23,6 @@ void startRecording()
 	framesToDrop = 0;
 	sdoOverrunCount = 0;
 	sdoUnsentMask = 0;
-	sdoSkippedResume = 0;
-	sdoSlipCount = 0;
-	sdoPhaseErr = 0;
-	sdoMaxBacklog = 0;
 	
 	#ifdef DMA_TO_SD_ENABLE
 	// This gets the next set of blocks ready to be written into
@@ -59,12 +55,6 @@ void startRecording()
 	setExcitationLED(EXCITATION_LED_VALUE,1); // (Value, enable) Value: from 0 to 100.
 	python480SetFPS(FRAME_RATE); // test value 1, 5, 10, 15, 20.
 	setStatusLED(1);
-	#endif
-	#ifdef PYTHON480_SENSOR_ENABLE
-	sensorTempRaw = readSensorTemperature(); // first value; checkBattVoltage_cb updates it while recording
-	#endif
-	#ifdef VERSION_SIDEBAND_ENABLE
-	buildVersionRecord(); // last, so every flag it reports is final
 	#endif
 	
 	deviceState &= ~(DEVICE_STATE_IDLE);

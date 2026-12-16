@@ -348,16 +348,11 @@ void setBufferHeader(uint32_t dataWordLength) {
 	#else
 	dataBuffer[numBuffer][BUFFER_HEADER_HEADER_LENGTH_POS + DUMMY_WORD_LENGTH] = BUFFER_HEADER_LENGTH;
 	#endif
-	#ifdef PYTHON480_SENSOR_ENABLE
-	// MCU temperature as int16 in bits 15:0, PYTHON480 temperature in bits 23:16 (layout in MS_definitions.h)
-	int32_t mcuTemp = mcuTempCentiC;
-	uint16_t mcuTemp16 = (mcuTemp == MCU_TEMP_INVALID || mcuTemp > INT16_MAX || mcuTemp < INT16_MIN) ? MCU_TEMP_INVALID_16 : (uint16_t)(int16_t)mcuTemp;
-	dataBuffer[numBuffer][BUFFER_HEADER_MCU_TEMP_POS + DUMMY_WORD_LENGTH] = mcuTemp16 | ((uint32_t)sensorTempRaw << SENSOR_TEMP_SHIFT);
-	// Byte p = reference-line pixels with index % 4 == p, captured at the start of this frame
-	dataBuffer[numBuffer][BUFFER_HEADER_BLACKREF_POS + DUMMY_WORD_LENGTH] = blackRefLine[0];
+	#ifdef HEADER_PROTOBUF_ENABLE
+	// One framed wlms.BufferHeader message after the preamble word (MS_header_proto.c)
+	setBufferHeaderProtobuf(&dataBuffer[numBuffer][DUMMY_WORD_LENGTH + 1], dataWordLength * 4);
 	#else
 	dataBuffer[numBuffer][BUFFER_HEADER_MCU_TEMP_POS + DUMMY_WORD_LENGTH] = (uint32_t)mcuTempCentiC; // signed, 0.01 degC
-	#endif
 	dataBuffer[numBuffer][BUFFER_HEADER_FRAME_NUM_POS + DUMMY_WORD_LENGTH] = frameNum;
 	dataBuffer[numBuffer][BUFFER_HEADER_BUFFER_COUNT_POS + DUMMY_WORD_LENGTH] = bufferCount;
 	dataBuffer[numBuffer][BUFFER_HEADER_FRAME_BUFFER_COUNT_POS + DUMMY_WORD_LENGTH] = frameBufferCount;
@@ -373,30 +368,10 @@ void setBufferHeader(uint32_t dataWordLength) {
 	dataBuffer[numBuffer][BUFFER_HEADER_BATTERY_VOLTAGE_POS + DUMMY_WORD_LENGTH] = battVolt;
 	dataBuffer[numBuffer][BUFFER_HEADER_WPT_VOLTAGE_POS + DUMMY_WORD_LENGTH] = wptVolt;
 
-	#ifdef TX_SLIP_TELEMETRY_ENABLE
-	// TX ring diagnostics in the write-timestamp slot, which is unused on the optical path.
-	// One byte each, MSB first: maxBacklog | skippedResume | phaseErr | slipCount.
-	dataBuffer[numBuffer][BUFFER_HEADER_WRITE_TIMESTAMP_POS + DUMMY_WORD_LENGTH] =
-	    ((sdoMaxBacklog & 0xFF) << 24) | ((sdoSkippedResume & 0xFF) << 16)
-	    | ((sdoPhaseErr & 0xFF) << 8) | (sdoSlipCount & 0xFF);
-	#endif
-	
 	// Note: this assumes a fully filled buffer; the value will differ for a partially filled buffer
 	// (UBLEN in XDMAC_CUBC gets decremented by MBSIZE or CSIZE for each memory or chunk transfer, so it can be calculated from this)
 	dataBuffer[numBuffer][BUFFER_HEADER_DATA_LENGTH_POS + DUMMY_WORD_LENGTH] = dataWordLength * 4; // In bytes
-
-	#ifdef HEADER_CRC_ENABLE
-	// Last, once every other slot is final: CRC low 24 bits into the last 3 header bytes, bits 7:0 hold
-	// byte (bufferCount % 32) of the firmware version record (0 without VERSION_SIDEBAND_ENABLE).
-	// Only valid on the optical path, where nothing touches the header after this point.
-	#ifdef VERSION_SIDEBAND_ENABLE
-	dataBuffer[numBuffer][BUFFER_HEADER_CRC_POS + DUMMY_WORD_LENGTH] = versionRecordByte(bufferCount);
-	#else
-	dataBuffer[numBuffer][BUFFER_HEADER_CRC_POS + DUMMY_WORD_LENGTH] = 0;
-	#endif
-	dataBuffer[numBuffer][BUFFER_HEADER_CRC_POS + DUMMY_WORD_LENGTH] |=
-	    headerCRC24(&dataBuffer[numBuffer][DUMMY_WORD_LENGTH]) << HEADER_CRC_SHIFT;
-	#endif
+	#endif // HEADER_PROTOBUF_ENABLE
 }
 #endif
 

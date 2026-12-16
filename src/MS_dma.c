@@ -307,11 +307,6 @@ void sdo_dma_transfer_control(bool callback_flag) // flag if called via callback
 		}
 	}
 	else {
-		// guarded: an unsigned underflow would read as a huge backlog
-		uint32_t accounted = writeBufferCount + droppedBufferCount;
-		uint32_t backlog   = (bufferCount > accounted) ? (bufferCount - accounted) : 0;
-		if (backlog > sdoMaxBacklog) sdoMaxBacklog = backlog;
-
 		// A producer resumes a suspended channel (trigger pending), mid-block the TX-complete
 		// callback starts the next block
 		if (DMAC->Channel[SDO_DMA_CHANNEL].CHSTATUS.bit.PEND == 1) {
@@ -323,18 +318,6 @@ void sdo_dma_transfer_control(bool callback_flag) // flag if called via callback
 	}
 	CRITICAL_SECTION_LEAVE()
 }
-// Telemetry: descriptor the hardware fetches next (write-back DESCADDR) minus the one software just
-// bound (txBlocksStarted), mod NUM_BUFFERS. Must stay 0.
-static void sdo_measure_tx_phase(void)
-{
-	uint32_t nextDesc = _dma_get_DESCADDR(SDO_DMA_CHANNEL);
-	uint32_t hwSlot   = (nextDesc - (uint32_t)&TXLinkedList[0]) / sizeof(TXLinkedList[0]);
-	if (hwSlot >= NUM_BUFFERS) return; // write-back not valid before the first block
-
-	uint32_t err = (hwSlot + NUM_BUFFERS - (txBlocksStarted % NUM_BUFFERS)) % NUM_BUFFERS;
-	if (err != sdoPhaseErr) sdoSlipCount++;
-	sdoPhaseErr = err;
-}
 
 // Resume only after the previous block has finished: SUSP is set once per block and cleared here.
 // A resume issued mid-block is ignored by the DMAC (and would skip the next suspend, sending a
@@ -342,8 +325,7 @@ static void sdo_measure_tx_phase(void)
 void sdo_dma_transfer_resume(void)
 {
 	if (DMAC->Channel[SDO_DMA_CHANNEL].CHINTFLAG.bit.SUSP == 0) {
-		sdoSkippedResume++; // still in flight; the TX-complete callback will resume
-		return;
+		return; // still in flight; the TX-complete callback will resume
 	}
 	uint8_t kind = txBindNext(txBlocksStarted % NUM_BUFFERS);
 	if (kind == TX_BLOCK_NONE) {
@@ -351,7 +333,6 @@ void sdo_dma_transfer_resume(void)
 		return;
 	}
 	DMAC->Channel[SDO_DMA_CHANNEL].CHINTFLAG.reg = DMAC_CHINTFLAG_SUSP;
-	sdo_measure_tx_phase();
 	txStarted(kind);
 	__DMB(); // descriptor written before the DMAC fetches it
 	DMAC->Channel[SDO_DMA_CHANNEL].CHCTRLB.reg = 0x2;
