@@ -25,8 +25,6 @@ volatile uint32_t deviceState = DEVICE_STATE_IDLE;
 Sercom *sercom_sdo = SERCOM0;
 #elif defined(SPI_SERCOM5_ENABLE)
 Sercom *sercom_sdo = SERCOM5;
-#elif defined(SPI_SERCOM7_ENABLE)
-Sercom *sercom_sdo = SERCOM7;
 #elif defined(USART_SERCOM5_ENABLE)
 Sercom *sercom_sdo = SERCOM5;
 #endif

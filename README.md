@@ -69,7 +69,6 @@ Each mode defines the peripherals to enable (`*_ENABLE` / `*_DISABLE`) together 
 ```c
 #ifdef WLMS_SPI_MODE
 #define PYTHON480_ENABLE
-#define EWL_ENABLE
 #define DMA_TO_SPI_ENABLE
 #define EXLED_PWM_ENABLE
 #define BATTERY_ENABLE

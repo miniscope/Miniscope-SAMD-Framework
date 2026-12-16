@@ -48,13 +48,12 @@ The modes should be a set of peripherals used in the specified mode.
 #define PYTHON480_200PX_NOSUBSAMPLE
 //#define PYTHON480_160PX_NOSUBSAMPLE
 //#define PYTHON480_304PX_NOSUBSAMPLE
-#define EWL_ENABLE
+//#define EWL_ENABLE // enable if a tuning lens is fitted
 #define DMA_TO_SPI_ENABLE
 #define TX_SLIP_TELEMETRY_ENABLE // TX ring diagnostics in header slot 9, layout in setBufferHeader()
 //#define TX_TEST_PACKET_ENABLE // debug: one test packet per frame (MS_tx_packet.c)
 #define EXLED_PWM_ENABLE
 #define BATTERY_ENABLE
-#define BATTERY_CB_DISABLE
 #define WPT_ADC_ENABLE
 #define MCU_TEMP_ENABLE // MCU die temperature in the buffer header (needs BATTERY_ENABLE: ADC_0 on ADC0)
 #define RTC_TIMESTAMP_ENABLE // Header timestamps from the RTC on the 32.768 kHz crystal instead of the TC1 tick on the open-loop DFLL (see README)
@@ -98,7 +97,6 @@ The modes should be a set of peripherals used in the specified mode.
 #define DMA_TO_SPI_ENABLE
 #define EXLED_PWM_ENABLE
 #define BATTERY_ENABLE
-#define BATTERY_CB_DISABLE
 #define WPT_ADC_ENABLE
 #define PUSH_BUT_ENABLE
 #define STATUS_LED_ENABLE
