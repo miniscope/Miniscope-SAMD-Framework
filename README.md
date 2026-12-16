@@ -38,7 +38,11 @@ The framework is designed to be used as a git submodule inside a Microchip Studi
 
 The pre-build script replaces the generated `main.c` and selected ASF drivers with the versions in this repository (`main.csrc`, `ASF_custom/`) using hard links. Before re-running Atmel START code generation, run `script/MS_pre_reconfig.ps1` to restore the original files.
 
-Do not modify Atmel START generated driver files directly. To customize an ASF driver, add the modified file to `ASF_custom/` (with a `.csrc`/`.hsrc` extension) and register its path in `$cfilepatharray`/`$headerpatharray` in `MS_prebuild.ps1` and `MS_pre_reconfig.ps1`.
+Do not modify Atmel START generated driver files directly: the next code generation overwrites them. Put extra functions into a file in `src/` that calls the generated driver, as `dma_custom_driver.c` does. `script/check_generated.py` lists generated files that were changed by hand (by the checksums Atmel START stores in the `.cproj`).
+
+To change pins or peripherals: commit, reconfigure and generate in Atmel START, review `git diff`, build.
+
+Only if that is not possible, replace the driver. To replace an ASF driver, add the modified file to `ASF_custom/` (with a `.csrc`/`.hsrc` extension) and register its path in `$cfilepatharray`/`$headerpatharray` in `MS_prebuild.ps1` and `MS_pre_reconfig.ps1`.
 
 ## Configuration
 

@@ -9,8 +9,8 @@ $prjroot = Resolve-Path "..\..\"
 $submodulepath = Resolve-Path "..\..\MS_module\"
 
 # Array of excluded c files and header files
-$cfilepatharray = @("sd_mmc\sd_mmc.c", "hal\src\hal_mci_sync.c", "hpl\dmac\hpl_dmac.c", "hpl\sdhc\hpl_sdhc.c")
-$headerpatharray = @("sd_mmc\sd_mmc.h", "hal\include\hal_mci_sync.h", "hal\include\hpl_mci_sync.h", "hal\include\hpl_dma.h")
+$cfilepatharray = @("sd_mmc\sd_mmc.c", "hal\src\hal_mci_sync.c", "hpl\sdhc\hpl_sdhc.c")
+$headerpatharray = @("sd_mmc\sd_mmc.h", "hal\include\hal_mci_sync.h", "hal\include\hpl_mci_sync.h")
 
 function Install-Drivers {
     [CmdletBinding()]
